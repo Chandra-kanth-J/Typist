@@ -23,7 +23,7 @@ was active when recording began.
 ## Build
 
 ```sh
-git clone https://github.com/YOUR_USERNAME/typist.git
+git clone https://github.com/Chandra-kanth-J/Typist.git
 cd typist
 ./scripts/build-app.sh
 open .build/app/Typist.app
