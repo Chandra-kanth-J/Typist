@@ -9,14 +9,16 @@ final class SettingsStore: ObservableObject {
     private let url: URL
 
     init() {
-        let directory = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("VoiceSnippet", isDirectory: true)
-        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
-        self.url = directory.appendingPathComponent("settings.json")
+        self.url = AppPaths.settings
 
         if let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
             self.settings = decoded
+        } else if let data = try? Data(
+            contentsOf: AppPaths.legacyDirectory.appendingPathComponent("settings.json")
+        ), let decoded = try? JSONDecoder().decode(AppSettings.self, from: data) {
+            self.settings = decoded
+            save()
         } else {
             self.settings = AppSettings()
         }

@@ -15,15 +15,14 @@ struct TypistApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsStore: SettingsStore!
-    private var historyStore: SnippetHistoryStore!
+    private var sessionStore: DictationSessionStore!
     private var controller: TypistController!
     private var menuBarController: MenuBarController!
     private let pasteService = PasteService()
     func applicationDidFinishLaunching(_ notification: Notification) {
         settingsStore = SettingsStore()
-        historyStore = SnippetHistoryStore()
-        controller = TypistController(settingsStore: settingsStore, historyStore: historyStore)
-        WindowCoordinator.shared.configure(settingsStore: settingsStore, historyStore: historyStore)
+        sessionStore = DictationSessionStore()
+        controller = TypistController(settingsStore: settingsStore, sessionStore: sessionStore)
         menuBarController = MenuBarController(controller: controller)
         menuBarController.setup()
         controller.onStateChanged = { [weak self] in
