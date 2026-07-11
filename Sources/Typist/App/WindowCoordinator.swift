@@ -44,7 +44,7 @@ final class WindowCoordinator: NSObject, NSWindowDelegate {
         let view = SnippetPopupView(controller: controller)
         snippetWindow = showFloating(window: nil, title: "Snippet", size: NSSize(width: 360, height: 140), verticalOffset: 18, view: view)
         snippetCloseTask = Task { [weak self] in
-            try? await Task.sleep(nanoseconds: 5_000_000_000)
+            try? await Task.sleep(nanoseconds: 8_000_000_000)
             guard !Task.isCancelled else { return }
             await MainActor.run {
                 self?.closeSnippet()

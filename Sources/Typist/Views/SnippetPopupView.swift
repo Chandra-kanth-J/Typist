@@ -100,7 +100,7 @@ struct SnippetPopupView: View {
         )
         .onAppear {
             draft = controller.lastSnippet?.text ?? ""
-            withAnimation(.linear(duration: 5.0)) {
+            withAnimation(.linear(duration: 8.0)) {
                 progress = 0
             }
         }
