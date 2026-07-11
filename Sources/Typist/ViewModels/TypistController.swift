@@ -152,8 +152,21 @@ final class TypistController: ObservableObject {
                 await finishTranscription(cleanedTranscript, sessionID: sessionID)
             } catch {
                 stopMetering()
-                persistError(error, for: sessionID)
-                showError(error)
+                if let typistError = error as? TypistError {
+                    switch typistError {
+                    case .emptyRecording, .noSpeechDetected:
+                        print("[DEBUG] TypistController: silence/empty recording detected. Deleting empty session.")
+                        try? sessionStore.delete(id: sessionID)
+                        setState(.idle, message: "Ready")
+                        WindowCoordinator.shared.closeRecorder()
+                    default:
+                        persistError(error, for: sessionID)
+                        showError(error)
+                    }
+                } else {
+                    persistError(error, for: sessionID)
+                    showError(error)
+                }
             }
             currentSessionID = nil
         }

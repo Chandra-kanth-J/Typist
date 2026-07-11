@@ -107,6 +107,16 @@ final class DictationSessionStore: ObservableObject {
         }
     }
 
+    func delete(id: UUID) throws {
+        if let session = sessions.first(where: { $0.id == id }) {
+            try? audioStorage.deleteRecording(at: session.audioFilePath)
+        }
+        try update("DELETE FROM dictation_sessions WHERE id = ?;") { statement in
+            self.bind(id.uuidString, at: 1, in: statement)
+        }
+        try refresh()
+    }
+
     func clear() throws {
         for session in sessions {
             try audioStorage.deleteRecording(at: session.audioFilePath)
