@@ -4,6 +4,7 @@ import AppKit
 final class MenuBarController: NSObject {
     private let controller: TypistController
     private var statusItem: NSStatusItem?
+    private var contextMenu: NSMenu?
     private weak var startMenuItem: NSMenuItem?
     private weak var stopMenuItem: NSMenuItem?
     private weak var lastSnippetMenuItem: NSMenuItem?
@@ -26,7 +27,7 @@ final class MenuBarController: NSObject {
         menu.addItem(stop)
         menu.addItem(NSMenuItem.separator())
         menu.addItem(lastSnippet)
-        menu.addItem(NSMenuItem(title: "History", action: #selector(showHistory), keyEquivalent: ""))
+        menu.addItem(NSMenuItem(title: "Home", action: #selector(showHistory), keyEquivalent: ""))
         menu.addItem(NSMenuItem(title: "Settings", action: #selector(showSettings), keyEquivalent: ","))
         menu.addItem(NSMenuItem.separator())
         menu.addItem(NSMenuItem(title: "Quit", action: #selector(quit), keyEquivalent: "q"))
@@ -35,7 +36,12 @@ final class MenuBarController: NSObject {
             menuItem.target = self
         }
 
-        item.menu = menu
+        contextMenu = menu
+        if let button = item.button {
+            button.target = self
+            button.action = #selector(statusBarClicked(_:))
+            button.sendAction(on: [.leftMouseUp, .rightMouseUp])
+        }
         statusItem = item
         startMenuItem = start
         stopMenuItem = stop
@@ -53,6 +59,29 @@ final class MenuBarController: NSObject {
         startMenuItem?.isEnabled = !isListening && controller.state != .transcribing
         stopMenuItem?.isEnabled = isListening
         lastSnippetMenuItem?.isEnabled = controller.lastSnippet != nil
+
+        if let button = statusItem?.button {
+            if isListening {
+                let config = NSImage.SymbolConfiguration(paletteColors: [.systemRed])
+                button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Typist")?
+                    .withSymbolConfiguration(config)
+            } else {
+                button.image = NSImage(systemSymbolName: "mic.fill", accessibilityDescription: "Typist")
+            }
+        }
+    }
+
+    @objc private func statusBarClicked(_ sender: AnyObject?) {
+        let event = NSApp.currentEvent
+        let isRightClick = event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true
+
+        if isRightClick {
+            if let contextMenu {
+                statusItem?.popUpMenu(contextMenu)
+            }
+        } else {
+            WindowCoordinator.shared.toggleHistory(controller: controller)
+        }
     }
 
     @objc private func startRecording() {

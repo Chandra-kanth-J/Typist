@@ -2,32 +2,34 @@ import AppKit
 import SwiftUI
 
 @MainActor
-final class WindowCoordinator {
+final class WindowCoordinator: NSObject, NSWindowDelegate {
     static let shared = WindowCoordinator()
 
     private var recorderWindow: NSWindow?
     private var snippetWindow: NSWindow?
     private var historyWindow: NSWindow?
     private var settingsWindow: NSWindow?
-    private var settingsStore: SettingsStore?
-    private var historyStore: SnippetHistoryStore?
     private var snippetCloseTask: Task<Void, Never>?
 
-    private init() {}
-
-    func configure(settingsStore: SettingsStore, historyStore: SnippetHistoryStore) {
-        self.settingsStore = settingsStore
-        self.historyStore = historyStore
+    private override init() {
+        super.init()
     }
 
     func showRecorder(controller: TypistController) {
         let view = RecorderView(controller: controller)
-        recorderWindow = showFloating(window: recorderWindow, title: "Typist", size: NSSize(width: 58, height: 20), verticalOffset: 18, view: view)
+        recorderWindow = showFloating(window: recorderWindow, title: "Typist", size: NSSize(width: 190, height: 46), verticalOffset: 28, view: view)
     }
 
     func closeRecorder() {
         recorderWindow?.close()
         recorderWindow = nil
+    }
+
+    func openAccessibilitySettings() {
+        guard let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") else {
+            return
+        }
+        NSWorkspace.shared.open(url)
     }
 
     func closeSnippet() {
@@ -50,14 +52,60 @@ final class WindowCoordinator {
         }
     }
 
+    func toggleHistory(controller: TypistController) {
+        if let historyWindow, historyWindow.isVisible {
+            closeHistory()
+        } else {
+            showHistory(controller: controller)
+        }
+    }
+
     func showHistory(controller: TypistController) {
-        let view = HistoryView(controller: controller)
-        historyWindow = showDocument(window: historyWindow, title: "History", size: NSSize(width: 560, height: 440), view: view)
+        if historyWindow == nil {
+            let window = NSWindow(
+                contentRect: NSRect(origin: .zero, size: NSSize(width: 1280, height: 800)),
+                styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+                backing: .buffered,
+                defer: false
+            )
+            window.title = "Typist"
+            window.titlebarAppearsTransparent = true
+            window.titleVisibility = .hidden
+            window.isReleasedWhenClosed = false
+            window.contentView = NSHostingView(rootView: HistoryView(controller: controller))
+            window.setContentSize(NSSize(width: 1280, height: 800))
+            window.center()
+            window.delegate = self
+            historyWindow = window
+        }
+        NSApp.setActivationPolicy(.regular)
+        NSApplication.shared.activate(ignoringOtherApps: true)
+        historyWindow?.makeKeyAndOrderFront(nil)
+    }
+
+    func closeHistory() {
+        historyWindow?.close()
     }
 
     func showSettings(controller: TypistController) {
         let view = SettingsView(controller: controller)
         settingsWindow = showDocument(window: settingsWindow, title: "Settings", size: NSSize(width: 420, height: 260), view: view)
+    }
+
+    func closeSettings() {
+        settingsWindow?.close()
+    }
+
+    // MARK: - NSWindowDelegate
+
+    func windowWillClose(_ notification: Notification) {
+        guard let window = notification.object as? NSWindow else { return }
+        if window === historyWindow {
+            historyWindow = nil
+            NSApp.setActivationPolicy(.accessory)
+        } else if window === settingsWindow {
+            settingsWindow = nil
+        }
     }
 
     private func showFloating<Content: View>(window: NSWindow?, title: String, size: NSSize, verticalOffset: CGFloat, view: Content) -> NSWindow {
@@ -68,7 +116,8 @@ final class WindowCoordinator {
             defer: false
         )
         window.title = title
-        window.level = .floating
+        window.level = .statusBar
+        window.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         window.backgroundColor = .clear
         window.isOpaque = false
         window.hasShadow = true
@@ -99,6 +148,7 @@ final class WindowCoordinator {
         window.contentView = NSHostingView(rootView: view)
         window.setContentSize(size)
         window.center()
+        window.delegate = self
         NSApplication.shared.activate(ignoringOtherApps: true)
         window.makeKeyAndOrderFront(nil)
         return window

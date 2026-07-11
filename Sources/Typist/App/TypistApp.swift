@@ -7,7 +7,7 @@ struct TypistApp {
         let app = NSApplication.shared
         let delegate = AppDelegate()
         app.delegate = delegate
-        app.setActivationPolicy(.regular)
+        app.setActivationPolicy(.accessory)
         app.run()
     }
 }
@@ -15,15 +15,14 @@ struct TypistApp {
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private var settingsStore: SettingsStore!
-    private var historyStore: SnippetHistoryStore!
+    private var sessionStore: DictationSessionStore!
     private var controller: TypistController!
     private var menuBarController: MenuBarController!
     private let pasteService = PasteService()
     func applicationDidFinishLaunching(_ notification: Notification) {
         settingsStore = SettingsStore()
-        historyStore = SnippetHistoryStore()
-        controller = TypistController(settingsStore: settingsStore, historyStore: historyStore)
-        WindowCoordinator.shared.configure(settingsStore: settingsStore, historyStore: historyStore)
+        sessionStore = DictationSessionStore()
+        controller = TypistController(settingsStore: settingsStore, sessionStore: sessionStore)
         menuBarController = MenuBarController(controller: controller)
         menuBarController.setup()
         controller.onStateChanged = { [weak self] in
@@ -32,6 +31,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         controller.registerShortcut()
         pasteService.requestAccessibilityPermissionIfNeeded()
         menuBarController.updateMenuState()
-        WindowCoordinator.shared.showRecorder(controller: controller)
+        WindowCoordinator.shared.showHistory(controller: controller)
     }
 }

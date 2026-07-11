@@ -17,12 +17,10 @@
     <key>CFBundleVersion</key>
     <string>1</string>
     <key>LSMinimumSystemVersion</key>
-    <string>13.0</string>
+    <string>13.3</string>
     <key>LSUIElement</key>
-    <false/>
+    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Typist records your voice only to transcribe it into text.</string>
-    <key>NSSpeechRecognitionUsageDescription</key>
-    <string>Typist uses speech recognition to convert your recording into text.</string>
 </dict>
 </plist>

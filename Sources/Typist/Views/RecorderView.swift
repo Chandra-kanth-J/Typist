@@ -6,54 +6,65 @@ struct RecorderView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 2) {
+        HStack(spacing: 8) {
             Button {
                 if case .listening = controller.state {
                     controller.stopRecording()
+                } else if case .error = controller.state {
+                    WindowCoordinator.shared.openAccessibilitySettings()
                 } else {
                     NSApp.keyWindow?.close()
                 }
             } label: {
                 Image(systemName: leadingIconName)
-                    .font(.system(size: 7, weight: .bold))
+                    .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 13, height: 13)
+                    .frame(width: 28, height: 28)
                     .background(Circle().fill(leadingIconBackground))
             }
             .buttonStyle(.plain)
 
-            if case .listening = controller.state {
-                EqualizerBars(level: controller.audioLevel)
-                    .frame(width: 22, height: 9)
-                    .accessibilityLabel("Listening \(listeningDuration)")
-            } else {
+            VStack(alignment: .leading, spacing: 2) {
                 Text(title)
-                    .font(.system(size: 6, weight: .semibold))
+                    .font(.system(size: 12, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
-                    .minimumScaleFactor(0.5)
+                    .minimumScaleFactor(0.75)
                     .allowsTightening(true)
-                    .frame(width: 34, height: 12, alignment: .center)
-                    .clipped()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                if case .listening = controller.state {
+                    EqualizerBars(level: controller.audioLevel)
+                        .frame(width: 74, height: 10, alignment: .leading)
+                        .accessibilityLabel("Listening \(listeningDuration)")
+                } else {
+                    Text(controller.statusMessage)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
+            .frame(width: 104, alignment: .leading)
 
             if case .listening = controller.state {
                 Button {
                     controller.stopRecording()
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.system(size: 13, weight: .bold))
                         .foregroundStyle(.black)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 28, height: 28)
                         .background(Circle().fill(.white))
                 }
                 .buttonStyle(.plain)
                 .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 1)
-        .frame(width: 54, height: 16)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(width: 182, height: 38, alignment: .leading)
         .background(
             Capsule()
                 .fill(Color.black)

@@ -1,6 +1,5 @@
 import AppKit
 import Foundation
-import Speech
 
 @MainActor
 final class TypistController: ObservableObject {
@@ -11,34 +10,53 @@ final class TypistController: ObservableObject {
     var onStateChanged: (() -> Void)?
 
     let settingsStore: SettingsStore
-    let historyStore: SnippetHistoryStore
+    let sessionStore: DictationSessionStore
 
-    private let recorder = AudioRecorderService()
-    private let transcriber: TranscriptionServicing = AppleSpeechTranscriptionService()
-    private let clipboard = ClipboardService()
-    private let pasteService = PasteService()
+    private let recorder: AudioRecorderService
+    private let transcriber: TranscriptionServicing
+    private let audioStorage: AudioStorageService
+    private let cleanupService: TranscriptCleaning
+    private let clipboard: ClipboardService
+    private let pasteService: PasteService
     private var shortcutMonitor: GlobalShortcutMonitor?
+    private var shortcutRetryTimer: Timer?
     private var meteringTimer: Timer?
     private var pasteTargetApplication: NSRunningApplication?
+    private var currentSessionID: UUID?
 
-    init(settingsStore: SettingsStore, historyStore: SnippetHistoryStore) {
+    init(
+        settingsStore: SettingsStore,
+        sessionStore: DictationSessionStore,
+        recorder: AudioRecorderService = AudioRecorderService(),
+        transcriber: TranscriptionServicing = WhisperTranscriptionService(),
+        audioStorage: AudioStorageService = AudioStorageService(),
+        cleanupService: TranscriptCleaning = TranscriptCleanupService(),
+        clipboard: ClipboardService = ClipboardService(),
+        pasteService: PasteService? = nil
+    ) {
         self.settingsStore = settingsStore
-        self.historyStore = historyStore
+        self.sessionStore = sessionStore
+        self.recorder = recorder
+        self.transcriber = transcriber
+        self.audioStorage = audioStorage
+        self.cleanupService = cleanupService
+        self.clipboard = clipboard
+        self.pasteService = pasteService ?? PasteService()
     }
 
     func registerShortcut() {
+        guard shortcutMonitor == nil else { return }
+
         do {
-            let monitor = GlobalShortcutMonitor { [weak self] in
-                Task { @MainActor in self?.toggleRecording() }
-            }
-            try monitor.register()
-            shortcutMonitor = monitor
+            try installShortcutMonitor(promptForAccessibility: true)
         } catch {
             setState(.error(error.localizedDescription), message: error.localizedDescription)
+            scheduleShortcutRetry()
         }
     }
 
     func toggleRecording() {
+        print("[DEBUG] TypistController: toggleRecording called, current state = \(state)")
         switch state {
         case .listening:
             stopRecording()
@@ -50,83 +68,112 @@ final class TypistController: ObservableObject {
     }
 
     func startRecording() {
-        guard state != .transcribing else { return }
-        if case .listening = state { return }
+        print("[DEBUG] TypistController: startRecording initiated")
+        guard state != .transcribing else {
+            print("[DEBUG] TypistController: startRecording aborted because state is transcribing")
+            return
+        }
+        if case .listening = state {
+            print("[DEBUG] TypistController: startRecording aborted because state is listening")
+            return
+        }
+
         rememberPasteTarget()
         WindowCoordinator.shared.closeSnippet()
 
         Task {
-            let hasMicPermission = await recorder.requestPermission()
-            guard hasMicPermission else {
-                showError(TypistError.microphonePermissionDenied)
-                return
-            }
-
-            let speechStatus = await transcriber.requestPermission()
-            guard speechStatus == .authorized else {
-                showError(TypistError.speechPermissionDenied)
-                return
-            }
-
             do {
-                _ = try recorder.startRecording()
+                print("[DEBUG] TypistController: Requesting microphone permission...")
+                let hasMicPermission = await recorder.requestPermission()
+                print("[DEBUG] TypistController: Microphone permission result = \(hasMicPermission)")
+                guard hasMicPermission else { throw TypistError.microphonePermissionDenied }
+
+                setState(.transcribing, message: "Preparing Whisper...")
+                WindowCoordinator.shared.showRecorder(controller: self)
+                print("[DEBUG] TypistController: Preparing Whisper model...")
+                try await transcriber.prepareModel()
+                print("[DEBUG] TypistController: Whisper model prepared successfully.")
+
+                let id = UUID()
+                let createdAt = Date()
+                let audioURL = try audioStorage.recordingURL(
+                    sessionID: id,
+                    createdAt: createdAt
+                )
+                print("[DEBUG] TypistController: Created session ID = \(id), audio URL = \(audioURL.path)")
+                let session = DictationSession(
+                    id: id,
+                    createdAt: createdAt,
+                    audioFilePath: audioURL.path,
+                    rawTranscript: "",
+                    cleanedTranscript: "",
+                    transcriptionEngine: transcriber.engineName,
+                    modelName: transcriber.modelName,
+                    durationSeconds: 0,
+                    sourceApp: pasteTargetApplication?.localizedName,
+                    pasteStatus: .pending,
+                    errorMessage: nil
+                )
+                try sessionStore.create(session)
+                currentSessionID = id
+
+                print("[DEBUG] TypistController: Starting audio recording...")
+                try recorder.startRecording(at: audioURL)
                 startMetering()
-                setState(.listening(startedAt: Date()), message: "Listening...")
+                setState(.listening(startedAt: createdAt), message: "Listening...")
+                print("[DEBUG] TypistController: Recording started successfully. Listening...")
                 WindowCoordinator.shared.showRecorder(controller: self)
             } catch {
+                print("[DEBUG] TypistController: startRecording failed with error: \(error.localizedDescription)")
+                persistCurrentError(error)
                 showError(error)
             }
         }
     }
 
     func stopRecording() {
-        guard case .listening = state else { return }
+        guard case .listening = state, let sessionID = currentSessionID else { return }
 
         Task {
-            var urlToCleanUp: URL?
             do {
-                let url = try recorder.stopRecording()
+                let recording = try recorder.stopRecording()
                 stopMetering()
-                urlToCleanUp = url
+                try sessionStore.updateDuration(
+                    id: sessionID,
+                    durationSeconds: recording.durationSeconds
+                )
                 setState(.transcribing, message: "Transcribing...")
                 WindowCoordinator.shared.showRecorder(controller: self)
 
-                let text = try await transcriber.transcribe(audioURL: url)
-                finishTranscription(text)
+                let rawTranscript = try await transcriber.transcribe(audioURL: recording.url)
+                try sessionStore.updateRawTranscript(id: sessionID, raw: rawTranscript)
+                let cleanedTranscript = try cleanupService.clean(rawTranscript)
+                try sessionStore.updateCleanedTranscript(id: sessionID, cleaned: cleanedTranscript)
+                await finishTranscription(cleanedTranscript, sessionID: sessionID)
             } catch {
                 stopMetering()
+                persistError(error, for: sessionID)
                 showError(error)
             }
-            if let urlToCleanUp {
-                try? FileManager.default.removeItem(at: urlToCleanUp)
-            }
+            currentSessionID = nil
         }
     }
 
     func copy(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else {
-            showError(TypistError.noSpeechDetected)
-            return
+        Task {
+            _ = await copyAndPaste(
+                text,
+                sessionID: nil,
+                targetApplication: pasteTargetApplication
+            )
         }
+    }
 
-        if clipboard.copy(trimmed) {
-            if var snippet = lastSnippet {
-                snippet.text = trimmed
-                lastSnippet = snippet
-            }
-            let targetApplication = pasteTargetApplication
-            Task { @MainActor [weak self] in
-                guard let self else { return }
-                if await pasteService.pasteClipboardIntoActiveApp(targetApplication) {
-                    statusMessage = "Pasted into the active text field."
-                } else {
-                    statusMessage = "Copied to clipboard. Enable Accessibility for auto-paste, or press Cmd + V."
-                }
-                onStateChanged?()
-            }
-        } else {
-            showError(TypistError.clipboardCopyFailed)
+    func clearHistory() {
+        do {
+            try sessionStore.clear()
+        } catch {
+            showError(error)
         }
     }
 
@@ -136,21 +183,77 @@ final class TypistController: ObservableObject {
         onStateChanged?()
     }
 
-    private func finishTranscription(_ text: String) {
-        let snippet = Snippet(text: text)
-        lastSnippet = snippet
+    private func finishTranscription(_ text: String, sessionID: UUID) async {
+        lastSnippet = Snippet(id: sessionID, text: text)
         setState(.idle, message: "Ready")
 
-        if settingsStore.settings.saveHistory {
-            historyStore.add(text)
-        }
         if settingsStore.settings.autoCopy {
-            copy(text)
+            _ = await copyAndPaste(
+                text,
+                sessionID: sessionID,
+                targetApplication: pasteTargetApplication
+            )
+        } else {
+            try? sessionStore.updatePasteStatus(id: sessionID, status: .notRequested)
         }
         if settingsStore.settings.showSnippetPopup {
             WindowCoordinator.shared.showSnippet(controller: self)
         }
         WindowCoordinator.shared.closeRecorder()
+    }
+
+    @discardableResult
+    private func copyAndPaste(
+        _ text: String,
+        sessionID: UUID?,
+        targetApplication: NSRunningApplication?
+    ) async -> PasteStatus {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else {
+            let error = TypistError.noSpeechDetected
+            if let sessionID { persistError(error, for: sessionID) }
+            showError(error)
+            return .failed
+        }
+
+        guard clipboard.copy(trimmed) else {
+            let error = TypistError.clipboardCopyFailed
+            if let sessionID {
+                try? sessionStore.updatePasteStatus(
+                    id: sessionID,
+                    status: .failed,
+                    errorMessage: error.localizedDescription
+                )
+            }
+            showError(error)
+            return .failed
+        }
+
+        if var snippet = lastSnippet {
+            snippet.text = trimmed
+            lastSnippet = snippet
+        }
+
+        if await pasteService.pasteClipboardIntoActiveApp(targetApplication) {
+            statusMessage = "Pasted into the active text field."
+            if let sessionID {
+                try? sessionStore.updatePasteStatus(id: sessionID, status: .pasted)
+            }
+            onStateChanged?()
+            return .pasted
+        }
+
+        let message = "Auto-paste was unavailable; transcript remains on the clipboard."
+        statusMessage = message
+        if let sessionID {
+            try? sessionStore.updatePasteStatus(
+                id: sessionID,
+                status: .clipboardOnly,
+                errorMessage: message
+            )
+        }
+        onStateChanged?()
+        return .clipboardOnly
     }
 
     private func showError(_ error: Error) {
@@ -159,10 +262,51 @@ final class TypistController: ObservableObject {
         WindowCoordinator.shared.showRecorder(controller: self)
     }
 
+    private func persistCurrentError(_ error: Error) {
+        guard let currentSessionID else { return }
+        persistError(error, for: currentSessionID)
+    }
+
+    private func persistError(_ error: Error, for sessionID: UUID) {
+        try? sessionStore.recordError(id: sessionID, message: error.localizedDescription)
+    }
+
     private func setState(_ newState: RecorderState, message: String) {
         state = newState
         statusMessage = message
         onStateChanged?()
+    }
+
+    private func installShortcutMonitor(promptForAccessibility: Bool) throws {
+        let monitor = GlobalShortcutMonitor { [weak self] in
+            Task { @MainActor in self?.toggleRecording() }
+        }
+        try monitor.register(promptForAccessibility: promptForAccessibility)
+        shortcutMonitor = monitor
+        shortcutRetryTimer?.invalidate()
+        shortcutRetryTimer = nil
+
+        if case .error = state {
+            setState(.idle, message: "Ready")
+            WindowCoordinator.shared.showRecorder(controller: self)
+        }
+    }
+
+    private func scheduleShortcutRetry() {
+        guard shortcutRetryTimer == nil else { return }
+
+        shortcutRetryTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.shortcutMonitor == nil else { return }
+                guard GlobalShortcutMonitor.accessibilityIsTrusted() else { return }
+
+                do {
+                    try self.installShortcutMonitor(promptForAccessibility: false)
+                } catch {
+                    self.setState(.error(error.localizedDescription), message: error.localizedDescription)
+                }
+            }
+        }
     }
 
     private func startMetering() {
