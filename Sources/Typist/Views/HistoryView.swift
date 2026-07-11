@@ -179,7 +179,7 @@ struct HistoryView: View {
                         .background(Color.clear)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .focusable(false)
                 .help("Toggle sidebar")
             }
@@ -194,7 +194,7 @@ struct HistoryView: View {
                         .frame(width: 32, height: 32)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .focusable(false)
                 .help("Toggle theme")
 
@@ -205,7 +205,7 @@ struct HistoryView: View {
                         .frame(width: 32, height: 32)
                         .background(theme.badgeBg, in: Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .focusable(false)
                 .help("Your profile")
             }
@@ -312,7 +312,7 @@ struct HistoryView: View {
             )
             .contentShape(RoundedRectangle(cornerRadius: 9))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PointerPlainButtonStyle())
     }
 
     private var mobileCard: some View {
@@ -327,7 +327,7 @@ struct HistoryView: View {
                         .foregroundStyle(theme.muted)
                         .frame(width: 20, height: 20)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
             Text("Use Typist on the go with your iPhone or Android")
                 .font(.system(size: 12))
@@ -341,7 +341,7 @@ struct HistoryView: View {
                     .padding(.vertical, 8)
                     .background(theme.getApp, in: RoundedRectangle(cornerRadius: 8))
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PointerPlainButtonStyle())
             .padding(.top, 4)
         }
         .foregroundStyle(theme.text)
@@ -459,7 +459,7 @@ struct HistoryView: View {
                         .padding(.vertical, 11)
                         .background(Color(red: 0.945, green: 0.929, blue: 0.894), in: RoundedRectangle(cornerRadius: 9))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .focusable(false)
                 .padding(.top, 6)
             }
@@ -500,7 +500,7 @@ struct HistoryView: View {
                             .frame(width: 34, height: 34)
                             .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PointerPlainButtonStyle())
                 }
             }
             .padding(.horizontal, 2)
@@ -629,7 +629,7 @@ struct HistoryView: View {
             .focusable(false)
             .help("More")
         }
-        .buttonStyle(.plain)
+        .buttonStyle(PointerPlainButtonStyle())
         .foregroundStyle(theme.text2)
     }
 
@@ -684,7 +684,7 @@ struct HistoryView: View {
                                 .frame(width: 22, height: 22)
                                 .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PointerPlainButtonStyle())
                     }
                     .padding(.bottom, 16)
 
@@ -698,7 +698,7 @@ struct HistoryView: View {
                             .padding(.vertical, 10)
                             .background(Color(red: 0.957, green: 0.600, blue: 0.235), in: RoundedRectangle(cornerRadius: 9))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(PointerPlainButtonStyle())
                 }
                 .padding(.horizontal, 20)
                 .padding(.top, 18)
@@ -773,7 +773,7 @@ struct HistoryView: View {
                         .padding(.vertical, 12)
                         .background(theme.getApp, in: RoundedRectangle(cornerRadius: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
         }
         .padding(.horizontal, 32)
@@ -800,7 +800,7 @@ struct HistoryView: View {
                         .frame(width: 30, height: 30)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
 
             Text("Thanks for the feedback to help improve our model. If you'd like a reply, please visit our Help Center.")
@@ -836,7 +836,7 @@ struct HistoryView: View {
                         in: RoundedRectangle(cornerRadius: 12)
                     )
             }
-            .buttonStyle(.plain)
+            .buttonStyle(PointerPlainButtonStyle())
             .padding(.top, 20)
         }
         .padding(.horizontal, 32)
@@ -863,7 +863,7 @@ struct HistoryView: View {
                         .frame(width: 30, height: 30)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
             .padding(.bottom, 22)
 
@@ -883,7 +883,7 @@ struct HistoryView: View {
                         .padding(.vertical, 9)
                         .background(theme.getApp, in: RoundedRectangle(cornerRadius: 10))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
             .padding(.bottom, 24)
 
@@ -910,7 +910,7 @@ struct HistoryView: View {
                         .padding(.horizontal, 18)
                         .padding(.vertical, 12)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
 
                 Button {
                     let name = tempProfileName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -924,7 +924,7 @@ struct HistoryView: View {
                         .padding(.vertical, 12)
                         .background(Color(red: 0.957, green: 0.600, blue: 0.235), in: RoundedRectangle(cornerRadius: 11))
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
         }
         .padding(.horizontal, 32)

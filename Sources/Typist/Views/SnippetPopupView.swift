@@ -51,8 +51,9 @@ struct SnippetPopupView: View {
                             .font(.system(size: 8, weight: .bold))
                             .foregroundStyle(.white)
                     }
+                    .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
             
             // Transcription Text (up to 3 wrapping lines)
@@ -82,8 +83,9 @@ struct SnippetPopupView: View {
                             RoundedRectangle(cornerRadius: 6)
                                 .fill(Color(white: 0.28))
                         )
+                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
             }
         }
         .padding(.horizontal, 16)

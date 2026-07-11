@@ -17,8 +17,9 @@ struct RecorderView: View {
                         .foregroundStyle(.white.opacity(0.85))
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(.white.opacity(0.18)))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
 
                 Spacer()
 
@@ -35,8 +36,9 @@ struct RecorderView: View {
                         .foregroundStyle(.black)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(.white))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .keyboardShortcut(.defaultAction)
             } else {
                 // Standard Mode (Idle / Transcribing / Error)
@@ -52,8 +54,9 @@ struct RecorderView: View {
                         .foregroundStyle(.white)
                         .frame(width: 28, height: 28)
                         .background(Circle().fill(leadingIconBackground))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)

@@ -173,12 +173,9 @@ final class TypistController: ObservableObject {
     }
 
     func copy(_ text: String) {
-        Task {
-            _ = await copyAndPaste(
-                text,
-                sessionID: nil,
-                targetApplication: pasteTargetApplication
-            )
+        if clipboard.copy(text) {
+            statusMessage = "Copied to clipboard."
+            onStateChanged?()
         }
     }
 
