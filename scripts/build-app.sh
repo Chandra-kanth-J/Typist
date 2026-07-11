@@ -41,7 +41,7 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-if [ -z "$SIGNING_IDENTITY" ] && [ "${USE_LOCAL_SIGNING_IDENTITY:-0}" = "1" ] && [ -f ".local-signing-identity" ]; then
+if [ -z "$SIGNING_IDENTITY" ] && [ -f ".local-signing-identity" ]; then
     SIGNING_IDENTITY="$(cat .local-signing-identity)"
 fi
 
