@@ -12,6 +12,9 @@ final class GlobalShortcutMonitor {
     private var controlWasPressed = false
     private let doubleTapInterval: TimeInterval = 0.45
 
+    private var lastTriggeredAt: Date?
+    private let triggerThrottleInterval: TimeInterval = 0.35
+
     init(handler: @escaping () -> Void) {
         self.handler = handler
     }
@@ -66,6 +69,14 @@ final class GlobalShortcutMonitor {
                 let now = Date()
                 if let lastFnTapAt, now.timeIntervalSince(lastFnTapAt) <= doubleTapInterval {
                     self.lastFnTapAt = nil
+                    
+                    let triggerNow = Date()
+                    if let lastTriggered = self.lastTriggeredAt, triggerNow.timeIntervalSince(lastTriggered) < triggerThrottleInterval {
+                        print("[DEBUG] GlobalShortcutMonitor: Throttled duplicate Fn trigger.")
+                        return
+                    }
+                    self.lastTriggeredAt = triggerNow
+                    
                     print("[DEBUG] GlobalShortcutMonitor: Fn double tap detected! Triggering handler...")
                     DispatchQueue.main.async { self.handler() }
                 } else {
@@ -83,6 +94,14 @@ final class GlobalShortcutMonitor {
                 let now = Date()
                 if let lastControlTapAt, now.timeIntervalSince(lastControlTapAt) <= doubleTapInterval {
                     self.lastControlTapAt = nil
+                    
+                    let triggerNow = Date()
+                    if let lastTriggered = self.lastTriggeredAt, triggerNow.timeIntervalSince(lastTriggered) < triggerThrottleInterval {
+                        print("[DEBUG] GlobalShortcutMonitor: Throttled duplicate Control trigger.")
+                        return
+                    }
+                    self.lastTriggeredAt = triggerNow
+                    
                     print("[DEBUG] GlobalShortcutMonitor: Control double tap detected! Triggering handler...")
                     DispatchQueue.main.async { self.handler() }
                 } else {

@@ -200,16 +200,20 @@ final class TypistController: ObservableObject {
         lastSnippet = Snippet(id: sessionID, text: text)
         setState(.idle, message: "Ready")
 
+        let pasteStatus: PasteStatus
         if settingsStore.settings.autoCopy {
-            _ = await copyAndPaste(
+            pasteStatus = await copyAndPaste(
                 text,
                 sessionID: sessionID,
                 targetApplication: pasteTargetApplication
             )
         } else {
+            pasteStatus = .notRequested
             try? sessionStore.updatePasteStatus(id: sessionID, status: .notRequested)
         }
-        if settingsStore.settings.showSnippetPopup {
+
+        // Only show the snippet popup if the text was NOT successfully pasted
+        if settingsStore.settings.showSnippetPopup && pasteStatus != .pasted {
             WindowCoordinator.shared.showSnippet(controller: self)
         }
         WindowCoordinator.shared.closeRecorder()
@@ -229,41 +233,33 @@ final class TypistController: ObservableObject {
             return .failed
         }
 
-        guard clipboard.copy(trimmed) else {
-            let error = TypistError.clipboardCopyFailed
-            if let sessionID {
-                try? sessionStore.updatePasteStatus(
-                    id: sessionID,
-                    status: .failed,
-                    errorMessage: error.localizedDescription
-                )
-            }
-            showError(error)
-            return .failed
-        }
-
-        if var snippet = lastSnippet {
-            snippet.text = trimmed
-            lastSnippet = snippet
-        }
-
-        if await pasteService.pasteClipboardIntoActiveApp(targetApplication) {
-            statusMessage = "Pasted into the active text field."
+        // Try to paste directly (using clipboard backup & restore under the hood)
+        if await pasteService.pasteTextDirectly(trimmed, targetApplication: targetApplication) {
+            statusMessage = "Pasted directly into the active field."
             if let sessionID {
                 try? sessionStore.updatePasteStatus(id: sessionID, status: .pasted)
+            }
+            if var snippet = lastSnippet {
+                snippet.text = trimmed
+                lastSnippet = snippet
             }
             onStateChanged?()
             return .pasted
         }
 
-        let message = "Auto-paste was unavailable; transcript remains on the clipboard."
-        statusMessage = message
+        // If direct paste failed, do NOT copy to clipboard automatically.
+        // Simply return clipboardOnly so the snippet popup with the Copy button shows up.
+        statusMessage = "Direct paste unavailable; snippet available to copy."
         if let sessionID {
             try? sessionStore.updatePasteStatus(
                 id: sessionID,
                 status: .clipboardOnly,
-                errorMessage: message
+                errorMessage: "Direct paste unavailable."
             )
+        }
+        if var snippet = lastSnippet {
+            snippet.text = trimmed
+            lastSnippet = snippet
         }
         onStateChanged?()
         return .clipboardOnly

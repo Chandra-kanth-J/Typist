@@ -11,6 +11,104 @@ final class PasteService {
         _ = AXIsProcessTrustedWithOptions(options)
     }
 
+    func pasteTextDirectly(_ text: String, targetApplication: NSRunningApplication?) async -> Bool {
+        guard accessibilityIsTrusted() else { return false }
+
+        // Check if an editable text area is actually focused
+        guard isTextBoxFocused() else {
+            print("[DEBUG] PasteService: No active text field is focused. Skipping direct paste.")
+            return false
+        }
+
+        if let targetApplication, !targetApplication.isTerminated {
+            targetApplication.activate(options: [.activateIgnoringOtherApps])
+            try? await Task.sleep(nanoseconds: 180_000_000)
+        }
+
+        let pasteboard = NSPasteboard.general
+        
+        // Backup existing pasteboard items
+        var backedUpItems: [NSPasteboardItem] = []
+        if let items = pasteboard.pasteboardItems {
+            for item in items {
+                let newItem = NSPasteboardItem()
+                for type in item.types {
+                    if let data = item.data(forType: type) {
+                        newItem.setData(data, forType: type)
+                    }
+                }
+                backedUpItems.append(newItem)
+            }
+        }
+
+        // Set the new text to the clipboard
+        pasteboard.clearContents()
+        pasteboard.declareTypes([.string], owner: nil)
+        let copySuccess = pasteboard.setString(text, forType: .string)
+        
+        guard copySuccess else { return false }
+
+        // Post Command+V
+        guard let source = CGEventSource(stateID: .hidSystemState) else { return false }
+        guard let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true) else { return false }
+        guard let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false) else { return false }
+        
+        keyDown.flags = .maskCommand
+        keyUp.flags = .maskCommand
+        
+        keyDown.post(tap: .cghidEventTap)
+        try? await Task.sleep(nanoseconds: 40_000_000)
+        keyUp.post(tap: .cghidEventTap)
+
+        // Wait a short duration for the receiving application to process the paste event before restoring clipboard
+        try? await Task.sleep(nanoseconds: 160_000_000)
+
+        // Restore the original clipboard items
+        pasteboard.clearContents()
+        if !backedUpItems.isEmpty {
+            for item in backedUpItems {
+                pasteboard.writeObjects([item])
+            }
+        }
+
+        return true
+    }
+
+    func isTextBoxFocused() -> Bool {
+        guard accessibilityIsTrusted() else { return false }
+        
+        let systemWideElement = AXUIElementCreateSystemWide()
+        var focusedElement: AnyObject?
+        let result = AXUIElementCopyAttributeValue(systemWideElement, kAXFocusedUIElementAttribute as CFString, &focusedElement)
+        
+        guard result == .success, let element = focusedElement as! AXUIElement? else {
+            return false
+        }
+        
+        // 1. Check the UI element role
+        var roleValue: AnyObject?
+        AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleValue)
+        if let role = roleValue as? String {
+            let lowerRole = role.lowercased()
+            if lowerRole.contains("text") || lowerRole.contains("editor") || lowerRole.contains("combobox") {
+                return true
+            }
+        }
+        
+        // 2. Check if the element supports text selection/editing attributes
+        var attributeNames: CFArray?
+        let attributesResult = AXUIElementCopyAttributeNames(element, &attributeNames)
+        if attributesResult == .success, let names = attributeNames as? [String] {
+            if names.contains(kAXSelectedTextRangeAttribute) || 
+               names.contains(kAXNumberOfCharactersAttribute) ||
+               names.contains("AXSelectedTextRange") {
+                return true
+            }
+        }
+        
+        return false
+    }
+
     func pasteClipboardIntoActiveApp(_ targetApplication: NSRunningApplication?) async -> Bool {
         guard accessibilityIsTrusted() else { return false }
 
