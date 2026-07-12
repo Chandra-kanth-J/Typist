@@ -8,12 +8,20 @@ struct SettingsView: View {
             Toggle("Auto-copy transcript", isOn: binding(\.autoCopy))
             Toggle("Show snippet popup", isOn: binding(\.showSnippetPopup))
 
-            Picker("Transcription engine", selection: .constant("Whisper")) {
-                Text("Local Whisper").tag("Whisper")
+            Picker("Rewrite mode", selection: binding(\.rewriteMode)) {
+                ForEach(TranscriptRewriteMode.allCases, id: \.self) { mode in
+                    Text(mode.displayName).tag(mode)
+                }
             }
-            .disabled(true)
+            
+            Picker("Rewrite model", selection: binding(\.rewriteModel)) {
+                ForEach(TranscriptRewriteModel.allCases, id: \.self) { model in
+                    Text(model.displayName).tag(model)
+                }
+            }
 
-            LabeledContent("Model", value: "ggml-base.en")
+            LabeledContent("Speech model", value: "ggml-base.en")
+            LabeledContent("Rewrite engine", value: "llama.cpp")
 
             Button("Clear History") {
                 controller.clearHistory()

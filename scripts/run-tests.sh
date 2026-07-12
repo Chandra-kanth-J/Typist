@@ -10,6 +10,7 @@ swiftc \
     Sources/Typist/Services/AudioStorageService.swift \
     Sources/Typist/Services/DictationSessionStore.swift \
     Sources/Typist/Services/TranscriptCleanupService.swift \
+    Sources/Typist/Services/TranscriptRewriteService.swift \
     Sources/Typist/Services/TypistError.swift \
     Tests/TypistTests/TestRunner.swift \
     -lsqlite3 \

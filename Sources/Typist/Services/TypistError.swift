@@ -8,6 +8,7 @@ enum TypistError: LocalizedError {
     case clipboardCopyFailed
     case modelDownloadFailed(String)
     case modelLoadFailed(String)
+    case rewriteUnavailable(String)
     case audioStorageFailed(String)
     case databaseFailed(String)
     case transcriptionFailed(String)
@@ -28,6 +29,8 @@ enum TypistError: LocalizedError {
             "Whisper model download failed: \(reason)"
         case .modelLoadFailed(let reason):
             "Whisper model could not be loaded: \(reason)"
+        case .rewriteUnavailable(let reason):
+            "Transcript rewrite unavailable: \(reason)"
         case .audioStorageFailed(let reason):
             "Audio storage failed: \(reason)"
         case .databaseFailed(let reason):

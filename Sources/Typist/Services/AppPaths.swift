@@ -17,6 +17,7 @@ enum AppPaths {
     static let database = applicationSupport.appendingPathComponent("typist.sqlite")
     static let recordings = applicationSupport.appendingPathComponent("Recordings", isDirectory: true)
     static let models = applicationSupport.appendingPathComponent("Models", isDirectory: true)
+    static let tools = applicationSupport.appendingPathComponent("Tools", isDirectory: true)
     static let settings = applicationSupport.appendingPathComponent("settings.json")
 
     static let legacyDirectory = FileManager.default.urls(

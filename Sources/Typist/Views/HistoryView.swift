@@ -250,6 +250,8 @@ struct HistoryView: View {
                 }
             }
 
+
+
             Spacer()
 
             // Mobile promo card
@@ -655,14 +657,15 @@ struct HistoryView: View {
         VStack(alignment: .leading, spacing: 14) {
             // Stats card
             VStack(alignment: .leading, spacing: 14) {
+                statRow(value: "\(totalUses)", label: "uses")
                 statRow(value: formattedWords, label: "total words")
                 statRow(value: "\(averageWPM)", label: "wpm")
                 statRow(value: "\(dayStreak)", label: "day streak")
             }
             .padding(20)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(theme.card, in: RoundedRectangle(cornerRadius: 14))
-            .overlay(RoundedRectangle(cornerRadius: 14).stroke(theme.border, lineWidth: 1))
+            .background(Color(red: 0.12, green: 0.11, blue: 0.10))
+            .clipShape(RoundedRectangle(cornerRadius: 16))
 
             // Voice Profile card
             if showVoiceCard {
@@ -710,15 +713,14 @@ struct HistoryView: View {
     }
 
     private func statRow(value: String, label: String) -> some View {
-        HStack(alignment: .firstTextBaseline, spacing: 7) {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(value)
-                .font(.system(size: 26, weight: .bold))
-                .tracking(-0.3)
+                .font(.system(size: 28, weight: .bold))
+                .foregroundStyle(Color(red: 0.90, green: 0.87, blue: 0.79))
             Text(label)
-                .font(.system(size: 14))
-                .foregroundStyle(theme.text2)
+                .font(.system(size: 13, weight: .semibold))
+                .foregroundStyle(Color(red: 0.61, green: 0.57, blue: 0.51))
         }
-        .foregroundStyle(theme.text)
     }
 
     // MARK: - Modals
@@ -984,10 +986,18 @@ struct HistoryView: View {
             }
     }
 
-    private var totalWords: Int {
-        controller.sessionStore.sessions.reduce(0) { partial, session in
-            partial + session.displayTranscript.split { $0.isWhitespace || $0.isNewline }.count
+    private var successfulSessions: [DictationSession] {
+        controller.sessionStore.sessions.filter { session in
+            session.wordCount >= 1 && (session.pasteStatus == .pasted || session.pasteStatus == .clipboardOnly || session.pasteStatus == .notRequested)
         }
+    }
+
+    private var totalUses: Int {
+        successfulSessions.count
+    }
+
+    private var totalWords: Int {
+        successfulSessions.reduce(0) { $0 + $1.wordCount }
     }
 
     private var formattedWords: String {
@@ -1000,26 +1010,34 @@ struct HistoryView: View {
     }
 
     private var averageWPM: Int {
-        let completed = controller.sessionStore.sessions.filter { session in
-            session.durationSeconds >= 5 && session.wordCount >= 2
-        }
-        let totalSeconds = completed.reduce(0) { $0 + $1.durationSeconds }
+        let totalSeconds = successfulSessions.reduce(0.0) { $0 + $1.durationSeconds }
         guard totalSeconds > 0 else { return 0 }
-        let words = completed.reduce(0) { $0 + $1.wordCount }
-        return Int((Double(words) / totalSeconds) * 60)
+        let words = totalWords
+        return Int(round((Double(words) / totalSeconds) * 60))
     }
 
     private var dayStreak: Int {
-        let days = Set(controller.sessionStore.sessions.map {
-            Calendar.current.startOfDay(for: $0.createdAt)
+        let calendar = Calendar.current
+        let days = Set(successfulSessions.map {
+            calendar.startOfDay(for: $0.createdAt)
         })
         guard !days.isEmpty else { return 0 }
 
         var streak = 0
-        var current = Calendar.current.startOfDay(for: Date())
+        var current = calendar.startOfDay(for: Date())
+        
+        // If they didn't dictate today but did dictate yesterday, start counting from yesterday
+        if !days.contains(current) {
+            if let yesterday = calendar.date(byAdding: .day, value: -1, to: current), days.contains(yesterday) {
+                current = yesterday
+            } else {
+                return 0
+            }
+        }
+        
         while days.contains(current) {
             streak += 1
-            guard let previous = Calendar.current.date(byAdding: .day, value: -1, to: current) else {
+            guard let previous = calendar.date(byAdding: .day, value: -1, to: current) else {
                 break
             }
             current = previous

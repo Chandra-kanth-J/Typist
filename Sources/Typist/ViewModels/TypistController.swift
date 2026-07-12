@@ -16,6 +16,7 @@ final class TypistController: ObservableObject {
     private let transcriber: TranscriptionServicing
     private let audioStorage: AudioStorageService
     private let cleanupService: TranscriptCleaning
+    private let rewriteService: TranscriptRewriting
     private let clipboard: ClipboardService
     private let pasteService: PasteService
     private var shortcutMonitor: GlobalShortcutMonitor?
@@ -31,6 +32,7 @@ final class TypistController: ObservableObject {
         transcriber: TranscriptionServicing = WhisperTranscriptionService(),
         audioStorage: AudioStorageService = AudioStorageService(),
         cleanupService: TranscriptCleaning = TranscriptCleanupService(),
+        rewriteService: TranscriptRewriting = QwenTranscriptRewriteService(),
         clipboard: ClipboardService = ClipboardService(),
         pasteService: PasteService? = nil
     ) {
@@ -40,6 +42,7 @@ final class TypistController: ObservableObject {
         self.transcriber = transcriber
         self.audioStorage = audioStorage
         self.cleanupService = cleanupService
+        self.rewriteService = rewriteService
         self.clipboard = clipboard
         self.pasteService = pasteService ?? PasteService()
     }
@@ -142,12 +145,13 @@ final class TypistController: ObservableObject {
                     id: sessionID,
                     durationSeconds: recording.durationSeconds
                 )
-                setState(.transcribing, message: "Transcribing...")
+                setState(.transcribing, message: "Transcribing with Whisper...")
                 WindowCoordinator.shared.showRecorder(controller: self)
 
                 let rawTranscript = try await transcriber.transcribe(audioURL: recording.url)
                 try sessionStore.updateRawTranscript(id: sessionID, raw: rawTranscript)
-                let cleanedTranscript = try cleanupService.clean(rawTranscript)
+                setState(.transcribing, message: "Rewriting with Qwen...")
+                let cleanedTranscript = try await cleanedTranscript(for: rawTranscript)
                 try sessionStore.updateCleanedTranscript(id: sessionID, cleaned: cleanedTranscript)
                 await finishTranscription(cleanedTranscript, sessionID: sessionID)
             } catch {
@@ -338,5 +342,19 @@ final class TypistController: ObservableObject {
             return
         }
         pasteTargetApplication = application
+    }
+
+    private func cleanedTranscript(for rawTranscript: String) async throws -> String {
+        switch settingsStore.settings.rewriteMode {
+        case .off:
+            return try cleanupService.clean(rawTranscript)
+        case .lightCleanup:
+            return try cleanupService.clean(rawTranscript)
+        case .localQwen:
+            return try await rewriteService.rewrite(
+                rawTranscript,
+                model: settingsStore.settings.rewriteModel
+            )
+        }
     }
 }
