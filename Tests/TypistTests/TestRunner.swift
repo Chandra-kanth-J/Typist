@@ -27,7 +27,7 @@ struct TypistTestRunner {
 
     private static func testSettingsDefaults() throws {
         let settings = AppSettings()
-        try expect(settings.autoCopy, "Auto-copy should default to true.")
+        try expect(settings.autoPaste, "Auto-paste should default to true.")
         try expect(settings.showSnippetPopup, "Snippet popup should default to true.")
     }
 

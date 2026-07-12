@@ -203,7 +203,7 @@ final class TypistController: ObservableObject {
         setState(.idle, message: "Ready")
 
         let pasteStatus: PasteStatus
-        if settingsStore.settings.autoCopy {
+        if settingsStore.settings.autoPaste {
             pasteStatus = await copyAndPaste(
                 text,
                 sessionID: sessionID,

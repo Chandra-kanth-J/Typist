@@ -20,30 +20,34 @@ enum RecorderState: Equatable {
 }
 
 struct AppSettings: Codable, Equatable {
-    var autoCopy: Bool = true
+    var autoPaste: Bool = true
     var showSnippetPopup: Bool = true
 
     init(
-        autoCopy: Bool = true,
+        autoPaste: Bool = true,
         showSnippetPopup: Bool = true
     ) {
-        self.autoCopy = autoCopy
+        self.autoPaste = autoPaste
         self.showSnippetPopup = showSnippetPopup
     }
 
     init(from decoder: Decoder) throws {
         let container = try decoder.container(keyedBy: CodingKeys.self)
-        autoCopy = try container.decodeIfPresent(Bool.self, forKey: .autoCopy) ?? true
+        autoPaste = try container.decodeIfPresent(Bool.self, forKey: .autoPaste)
+            ?? container.decodeIfPresent(Bool.self, forKey: .autoCopy)
+            ?? true
         showSnippetPopup = try container.decodeIfPresent(Bool.self, forKey: .showSnippetPopup) ?? true
     }
 
     func encode(to encoder: Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
-        try container.encode(autoCopy, forKey: .autoCopy)
+        try container.encode(autoPaste, forKey: .autoPaste)
+        try container.encode(autoPaste, forKey: .autoCopy)
         try container.encode(showSnippetPopup, forKey: .showSnippetPopup)
     }
 
     private enum CodingKeys: String, CodingKey {
+        case autoPaste
         case autoCopy
         case showSnippetPopup
     }

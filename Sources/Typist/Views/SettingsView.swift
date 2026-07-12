@@ -5,7 +5,7 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Toggle("Auto-copy transcript", isOn: binding(\.autoCopy))
+            Toggle("Auto-paste transcript", isOn: binding(\.autoPaste))
             Toggle("Show snippet popup", isOn: binding(\.showSnippetPopup))
 
             LabeledContent("Speech model", value: "ggml-base.en")

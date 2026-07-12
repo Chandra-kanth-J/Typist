@@ -90,8 +90,25 @@ final class PasteService {
         AXUIElementCopyAttributeValue(element, kAXRoleAttribute as CFString, &roleValue)
         if let role = roleValue as? String {
             let lowerRole = role.lowercased()
-            if lowerRole.contains("text") || lowerRole.contains("editor") || lowerRole.contains("combobox") {
+            
+            // Explicitly allowed roles (known text/edit fields, web areas, groups, cells)
+            if lowerRole.contains("text") || 
+               lowerRole.contains("editor") || 
+               lowerRole.contains("combobox") || 
+               lowerRole.contains("webarea") || 
+               lowerRole.contains("group") || 
+               lowerRole.contains("cell") {
                 return true
+            }
+            
+            // Explicitly blocked roles (definitely not editable UI controls)
+            let blockedRoles = [
+                "button", "image", "menu", "menubar", "menuitem", "scrollbar", 
+                "slider", "toolbar", "splitter", "progressindicator", "colorwell",
+                "tab", "tabgroup", "checkbox", "radio", "popover", "sheet", "drawer"
+            ]
+            if blockedRoles.contains(where: { lowerRole.contains($0) }) {
+                return false
             }
         }
         
@@ -106,7 +123,8 @@ final class PasteService {
             }
         }
         
-        return false
+        // Default to true to allow pasting in web/Electron/custom input fields
+        return true
     }
 
     func pasteClipboardIntoActiveApp(_ targetApplication: NSRunningApplication?) async -> Bool {
