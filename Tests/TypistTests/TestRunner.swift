@@ -6,8 +6,6 @@ struct TypistTestRunner {
     static func main() throws {
         try testCleanup()
         try testSettingsDefaults()
-        try testRewritePrompt()
-        try testRewritePromptPreservesNames()
         try testAudioStorage()
         try testSessionStore()
         print("Typist tests passed")
@@ -31,45 +29,6 @@ struct TypistTestRunner {
         let settings = AppSettings()
         try expect(settings.autoCopy, "Auto-copy should default to true.")
         try expect(settings.showSnippetPopup, "Snippet popup should default to true.")
-        try expect(settings.rewriteMode == .localQwen, "Rewrite mode should default to local Qwen.")
-        try expect(
-            settings.rewriteModel == .qwen25_05bQ4KM,
-            "Rewrite model should default to Qwen 2.5 0.5B Q4_K_M."
-        )
-        try expect(
-            TranscriptRewriteModel.qwen25_05bQ5KM.fileName == "qwen2.5-0.5b-instruct-q5_k_m.gguf",
-            "Model filename should match the expected GGUF file."
-        )
-    }
-
-    private static func testRewritePrompt() throws {
-        let transcript = "I want to make a list of the things which I need to buy from the grocery stop. First is milk, second is vegetables, third is paneer, fourth is carrot, fifth is onions."
-        let prompt = QwenTranscriptRewriteService.prompt(for: transcript)
-
-        try expect(
-            prompt.contains("If the user is enumerating items, format them as a numbered list."),
-            "Prompt should teach list formatting."
-        )
-        try expect(
-            prompt.contains("I want to make a list of the things which I need to buy from the grocery stop."),
-            "Prompt should include the list example intro sentence."
-        )
-        try expect(
-            prompt.contains("1. Milk") && prompt.contains("5. Onions"),
-            "Prompt should include the list example output."
-        )
-    }
-
-    private static func testRewritePromptPreservesNames() throws {
-        let prompt = QwenTranscriptRewriteService.prompt(for: "Typist is using Qwen and llama.cpp.")
-        try expect(
-            prompt.contains("Never change exact product or model names like Qwen, Typist, llama.cpp, or Whisper"),
-            "Prompt should explicitly preserve product and model names."
-        )
-        try expect(
-            prompt.contains("Typist is using Qwen and llama.cpp."),
-            "Prompt should include the proper-noun preservation example."
-        )
     }
 
     private static func testAudioStorage() throws {

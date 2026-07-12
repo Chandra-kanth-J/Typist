@@ -16,7 +16,6 @@ final class TypistController: ObservableObject {
     private let transcriber: TranscriptionServicing
     private let audioStorage: AudioStorageService
     private let cleanupService: TranscriptCleaning
-    private let rewriteService: TranscriptRewriting
     private let clipboard: ClipboardService
     private let pasteService: PasteService
     private var shortcutMonitor: GlobalShortcutMonitor?
@@ -32,7 +31,6 @@ final class TypistController: ObservableObject {
         transcriber: TranscriptionServicing = WhisperTranscriptionService(),
         audioStorage: AudioStorageService = AudioStorageService(),
         cleanupService: TranscriptCleaning = TranscriptCleanupService(),
-        rewriteService: TranscriptRewriting = QwenTranscriptRewriteService(),
         clipboard: ClipboardService = ClipboardService(),
         pasteService: PasteService? = nil
     ) {
@@ -42,7 +40,6 @@ final class TypistController: ObservableObject {
         self.transcriber = transcriber
         self.audioStorage = audioStorage
         self.cleanupService = cleanupService
-        self.rewriteService = rewriteService
         self.clipboard = clipboard
         self.pasteService = pasteService ?? PasteService()
     }
@@ -81,6 +78,10 @@ final class TypistController: ObservableObject {
             return
         }
 
+        // Set state synchronously to block duplicate triggers immediately
+        setState(.transcribing, message: "Preparing Whisper...")
+        WindowCoordinator.shared.showRecorder(controller: self)
+
         rememberPasteTarget()
         WindowCoordinator.shared.closeSnippet()
 
@@ -91,8 +92,6 @@ final class TypistController: ObservableObject {
                 print("[DEBUG] TypistController: Microphone permission result = \(hasMicPermission)")
                 guard hasMicPermission else { throw TypistError.microphonePermissionDenied }
 
-                setState(.transcribing, message: "Preparing Whisper...")
-                WindowCoordinator.shared.showRecorder(controller: self)
                 print("[DEBUG] TypistController: Preparing Whisper model...")
                 try await transcriber.prepareModel()
                 print("[DEBUG] TypistController: Whisper model prepared successfully.")
@@ -137,6 +136,11 @@ final class TypistController: ObservableObject {
     func stopRecording() {
         guard case .listening = state, let sessionID = currentSessionID else { return }
 
+        // Set state synchronously and clear session ID to block duplicate triggers immediately
+        currentSessionID = nil
+        setState(.transcribing, message: "Transcribing with Whisper...")
+        WindowCoordinator.shared.showRecorder(controller: self)
+
         Task {
             do {
                 let recording = try recorder.stopRecording()
@@ -145,13 +149,11 @@ final class TypistController: ObservableObject {
                     id: sessionID,
                     durationSeconds: recording.durationSeconds
                 )
-                setState(.transcribing, message: "Transcribing with Whisper...")
-                WindowCoordinator.shared.showRecorder(controller: self)
 
                 let rawTranscript = try await transcriber.transcribe(audioURL: recording.url)
                 try sessionStore.updateRawTranscript(id: sessionID, raw: rawTranscript)
-                setState(.transcribing, message: "Rewriting with Qwen...")
-                let cleanedTranscript = try await cleanedTranscript(for: rawTranscript)
+                setState(.transcribing, message: "Cleaning transcript...")
+                let cleanedTranscript = try cleanedTranscript(for: rawTranscript)
                 try sessionStore.updateCleanedTranscript(id: sessionID, cleaned: cleanedTranscript)
                 await finishTranscription(cleanedTranscript, sessionID: sessionID)
             } catch {
@@ -172,7 +174,6 @@ final class TypistController: ObservableObject {
                     showError(error)
                 }
             }
-            currentSessionID = nil
         }
     }
 
@@ -345,16 +346,6 @@ final class TypistController: ObservableObject {
     }
 
     private func cleanedTranscript(for rawTranscript: String) async throws -> String {
-        switch settingsStore.settings.rewriteMode {
-        case .off:
-            return try cleanupService.clean(rawTranscript)
-        case .lightCleanup:
-            return try cleanupService.clean(rawTranscript)
-        case .localQwen:
-            return try await rewriteService.rewrite(
-                rawTranscript,
-                model: settingsStore.settings.rewriteModel
-            )
-        }
+        return try cleanupService.clean(rawTranscript)
     }
 }
