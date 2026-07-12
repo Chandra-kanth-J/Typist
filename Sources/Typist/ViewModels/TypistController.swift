@@ -345,7 +345,7 @@ final class TypistController: ObservableObject {
         pasteTargetApplication = application
     }
 
-    private func cleanedTranscript(for rawTranscript: String) async throws -> String {
+    private func cleanedTranscript(for rawTranscript: String) throws -> String {
         return try cleanupService.clean(rawTranscript)
     }
 }
