@@ -6,54 +6,80 @@ struct RecorderView: View {
     private let timer = Timer.publish(every: 1, on: .main, in: .common).autoconnect()
 
     var body: some View {
-        HStack(spacing: 2) {
-            Button {
-                if case .listening = controller.state {
+        HStack(spacing: 8) {
+            if case .listening = controller.state {
+                // Listening Mode (Symmetric waveform centered between Cancel & Checkmark buttons)
+                Button {
                     controller.stopRecording()
-                } else {
-                    NSApp.keyWindow?.close()
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white.opacity(0.85))
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(.white.opacity(0.18)))
+                        .contentShape(Circle())
                 }
-            } label: {
-                Image(systemName: leadingIconName)
-                    .font(.system(size: 7, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 13, height: 13)
-                    .background(Circle().fill(leadingIconBackground))
-            }
-            .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
 
-            if case .listening = controller.state {
+                Spacer()
+
                 EqualizerBars(level: controller.audioLevel)
-                    .frame(width: 22, height: 9)
                     .accessibilityLabel("Listening \(listeningDuration)")
-            } else {
-                Text(title)
-                    .font(.system(size: 6, weight: .semibold))
-                    .foregroundStyle(.white)
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.5)
-                    .allowsTightening(true)
-                    .frame(width: 34, height: 12, alignment: .center)
-                    .clipped()
-            }
 
-            if case .listening = controller.state {
+                Spacer()
+
                 Button {
                     controller.stopRecording()
                 } label: {
                     Image(systemName: "checkmark")
-                        .font(.system(size: 7, weight: .bold))
+                        .font(.system(size: 11, weight: .bold))
                         .foregroundStyle(.black)
-                        .frame(width: 14, height: 14)
+                        .frame(width: 28, height: 28)
                         .background(Circle().fill(.white))
+                        .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(PointerPlainButtonStyle())
                 .keyboardShortcut(.defaultAction)
+            } else {
+                // Standard Mode (Idle / Transcribing / Error)
+                Button {
+                    if case .error = controller.state {
+                        WindowCoordinator.shared.openAccessibilitySettings()
+                    } else {
+                        NSApp.keyWindow?.close()
+                    }
+                } label: {
+                    Image(systemName: leadingIconName)
+                        .font(.system(size: 13, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(leadingIconBackground))
+                        .contentShape(Circle())
+                }
+                .buttonStyle(PointerPlainButtonStyle())
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
+                        .allowsTightening(true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+
+                    Text(controller.statusMessage)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.72))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.7)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(width: 130, alignment: .leading)
             }
         }
-        .padding(.horizontal, 2)
-        .padding(.vertical, 1)
-        .frame(width: 54, height: 16)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 5)
+        .frame(width: 182, height: 38, alignment: .leading)
         .background(
             Capsule()
                 .fill(Color.black)
@@ -100,15 +126,17 @@ struct RecorderView: View {
 
 private struct EqualizerBars: View {
     let level: Double
-    private let weights: [CGFloat] = [0.42, 0.75, 0.55, 1.0, 0.64, 0.88]
+    private let weights: [CGFloat] = [
+        0.15, 0.25, 0.4, 0.6, 0.75, 0.88, 0.95, 1.0, 0.95, 0.88, 0.75, 0.6, 0.4, 0.25, 0.15
+    ]
 
     var body: some View {
-        HStack(spacing: 1.2) {
+        HStack(spacing: 2.2) {
             ForEach(weights.indices, id: \.self) { index in
-                RoundedRectangle(cornerRadius: 2)
+                RoundedRectangle(cornerRadius: 1.5)
                     .fill(.white)
-                    .frame(width: 1.5, height: height(for: index))
-                    .opacity(index.isMultiple(of: 2) ? 0.95 : 0.78)
+                    .frame(width: 2.2, height: height(for: index))
+                    .opacity(index.isMultiple(of: 2) ? 0.98 : 0.80)
                     .animation(
                         .easeOut(duration: 0.08),
                         value: level
@@ -118,8 +146,8 @@ private struct EqualizerBars: View {
     }
 
     private func height(for index: Int) -> CGFloat {
-        let base: CGFloat = 2
-        let reactive = CGFloat(level) * 7 * weights[index]
+        let base: CGFloat = 3
+        let reactive = CGFloat(level) * 16 * weights[index]
         return base + reactive
     }
 }

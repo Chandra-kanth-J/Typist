@@ -21,7 +21,7 @@ enum TypistError: LocalizedError {
         case .noSpeechDetected:
             "No speech was detected. Please try again."
         case .shortcutRegistrationFailed:
-            "The Fn key monitor could not be registered. Enable Accessibility permission for Typist and try again."
+            "Turn on Typist in System Settings > Privacy & Security > Accessibility."
         case .clipboardCopyFailed:
             "The transcript could not be copied to the clipboard."
         case .modelDownloadFailed(let reason):

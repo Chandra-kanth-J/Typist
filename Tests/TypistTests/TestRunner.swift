@@ -5,6 +5,7 @@ struct TypistTestRunner {
     @MainActor
     static func main() throws {
         try testCleanup()
+        try testSettingsDefaults()
         try testAudioStorage()
         try testSessionStore()
         print("Typist tests passed")
@@ -22,6 +23,12 @@ struct TypistTestRunner {
             paragraphs == "First line\n\nSecond line",
             "Cleanup should preserve a single paragraph break."
         )
+    }
+
+    private static func testSettingsDefaults() throws {
+        let settings = AppSettings()
+        try expect(settings.autoPaste, "Auto-paste should default to true.")
+        try expect(settings.showSnippetPopup, "Snippet popup should default to true.")
     }
 
     private static func testAudioStorage() throws {

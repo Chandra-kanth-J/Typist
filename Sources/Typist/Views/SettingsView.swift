@@ -5,15 +5,11 @@ struct SettingsView: View {
 
     var body: some View {
         Form {
-            Toggle("Auto-copy transcript", isOn: binding(\.autoCopy))
+            Toggle("Auto-paste transcript", isOn: binding(\.autoPaste))
             Toggle("Show snippet popup", isOn: binding(\.showSnippetPopup))
 
-            Picker("Transcription engine", selection: .constant("Whisper")) {
-                Text("Local Whisper").tag("Whisper")
-            }
-            .disabled(true)
-
-            LabeledContent("Model", value: "ggml-base.en")
+            LabeledContent("Speech model", value: "ggml-base.en")
+            LabeledContent("Transcript cleanup", value: "Deterministic cleanup")
 
             Button("Clear History") {
                 controller.clearHistory()

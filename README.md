@@ -33,6 +33,17 @@ cd Typist
 open .build/app/Typist.app
 ```
 
+To install Typist into your user Applications folder and register it with
+macOS so it appears in Finder, Spotlight, Launchpad, and permission app
+pickers, run:
+
+```sh
+./scripts/build-app.sh --install --open
+```
+
+By default this installs to `~/Applications/Typist.app`. To install somewhere
+else, pass `--install-dir /path/to/Applications`.
+
 SwiftPM downloads the pinned whisper.cpp XCFramework while building. On the
 first recording attempt, Typist downloads and verifies `ggml-base.en.bin`.
 After that, transcription runs locally without sending recordings to a
@@ -43,6 +54,13 @@ code-signing identity can provide it with:
 
 ```sh
 CODE_SIGN_IDENTITY="Your Signing Identity" ./scripts/build-app.sh
+```
+
+If you keep a personal identity name in `.local-signing-identity`, opt into it
+explicitly:
+
+```sh
+USE_LOCAL_SIGNING_IDENTITY=1 ./scripts/build-app.sh
 ```
 
 Accessibility approval can be invalidated when an ad-hoc-signed executable is

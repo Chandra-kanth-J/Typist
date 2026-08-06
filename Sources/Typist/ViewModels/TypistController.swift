@@ -19,6 +19,7 @@ final class TypistController: ObservableObject {
     private let clipboard: ClipboardService
     private let pasteService: PasteService
     private var shortcutMonitor: GlobalShortcutMonitor?
+    private var shortcutRetryTimer: Timer?
     private var meteringTimer: Timer?
     private var pasteTargetApplication: NSRunningApplication?
     private var currentSessionID: UUID?
@@ -44,18 +45,18 @@ final class TypistController: ObservableObject {
     }
 
     func registerShortcut() {
+        guard shortcutMonitor == nil else { return }
+
         do {
-            let monitor = GlobalShortcutMonitor { [weak self] in
-                Task { @MainActor in self?.toggleRecording() }
-            }
-            try monitor.register()
-            shortcutMonitor = monitor
+            try installShortcutMonitor(promptForAccessibility: true)
         } catch {
             setState(.error(error.localizedDescription), message: error.localizedDescription)
+            scheduleShortcutRetry()
         }
     }
 
     func toggleRecording() {
+        print("[DEBUG] TypistController: toggleRecording called, current state = \(state)")
         switch state {
         case .listening:
             stopRecording()
@@ -67,20 +68,33 @@ final class TypistController: ObservableObject {
     }
 
     func startRecording() {
-        guard state != .transcribing else { return }
-        if case .listening = state { return }
+        print("[DEBUG] TypistController: startRecording initiated")
+        guard state != .transcribing else {
+            print("[DEBUG] TypistController: startRecording aborted because state is transcribing")
+            return
+        }
+        if case .listening = state {
+            print("[DEBUG] TypistController: startRecording aborted because state is listening")
+            return
+        }
+
+        // Set state synchronously to block duplicate triggers immediately
+        setState(.transcribing, message: "Preparing Whisper...")
+        WindowCoordinator.shared.showRecorder(controller: self)
 
         rememberPasteTarget()
         WindowCoordinator.shared.closeSnippet()
 
         Task {
             do {
+                print("[DEBUG] TypistController: Requesting microphone permission...")
                 let hasMicPermission = await recorder.requestPermission()
+                print("[DEBUG] TypistController: Microphone permission result = \(hasMicPermission)")
                 guard hasMicPermission else { throw TypistError.microphonePermissionDenied }
 
-                setState(.transcribing, message: "Preparing Whisper...")
-                WindowCoordinator.shared.showRecorder(controller: self)
+                print("[DEBUG] TypistController: Preparing Whisper model...")
                 try await transcriber.prepareModel()
+                print("[DEBUG] TypistController: Whisper model prepared successfully.")
 
                 let id = UUID()
                 let createdAt = Date()
@@ -88,6 +102,7 @@ final class TypistController: ObservableObject {
                     sessionID: id,
                     createdAt: createdAt
                 )
+                print("[DEBUG] TypistController: Created session ID = \(id), audio URL = \(audioURL.path)")
                 let session = DictationSession(
                     id: id,
                     createdAt: createdAt,
@@ -104,11 +119,14 @@ final class TypistController: ObservableObject {
                 try sessionStore.create(session)
                 currentSessionID = id
 
+                print("[DEBUG] TypistController: Starting audio recording...")
                 try recorder.startRecording(at: audioURL)
                 startMetering()
                 setState(.listening(startedAt: createdAt), message: "Listening...")
+                print("[DEBUG] TypistController: Recording started successfully. Listening...")
                 WindowCoordinator.shared.showRecorder(controller: self)
             } catch {
+                print("[DEBUG] TypistController: startRecording failed with error: \(error.localizedDescription)")
                 persistCurrentError(error)
                 showError(error)
             }
@@ -118,6 +136,11 @@ final class TypistController: ObservableObject {
     func stopRecording() {
         guard case .listening = state, let sessionID = currentSessionID else { return }
 
+        // Set state synchronously and clear session ID to block duplicate triggers immediately
+        currentSessionID = nil
+        setState(.transcribing, message: "Transcribing with Whisper...")
+        WindowCoordinator.shared.showRecorder(controller: self)
+
         Task {
             do {
                 let recording = try recorder.stopRecording()
@@ -126,30 +149,38 @@ final class TypistController: ObservableObject {
                     id: sessionID,
                     durationSeconds: recording.durationSeconds
                 )
-                setState(.transcribing, message: "Transcribing...")
-                WindowCoordinator.shared.showRecorder(controller: self)
 
                 let rawTranscript = try await transcriber.transcribe(audioURL: recording.url)
                 try sessionStore.updateRawTranscript(id: sessionID, raw: rawTranscript)
-                let cleanedTranscript = try cleanupService.clean(rawTranscript)
+                setState(.transcribing, message: "Cleaning transcript...")
+                let cleanedTranscript = try cleanedTranscript(for: rawTranscript)
                 try sessionStore.updateCleanedTranscript(id: sessionID, cleaned: cleanedTranscript)
                 await finishTranscription(cleanedTranscript, sessionID: sessionID)
             } catch {
                 stopMetering()
-                persistError(error, for: sessionID)
-                showError(error)
+                if let typistError = error as? TypistError {
+                    switch typistError {
+                    case .emptyRecording, .noSpeechDetected:
+                        print("[DEBUG] TypistController: silence/empty recording detected. Deleting empty session.")
+                        try? sessionStore.delete(id: sessionID)
+                        setState(.idle, message: "Ready")
+                        WindowCoordinator.shared.closeRecorder()
+                    default:
+                        persistError(error, for: sessionID)
+                        showError(error)
+                    }
+                } else {
+                    persistError(error, for: sessionID)
+                    showError(error)
+                }
             }
-            currentSessionID = nil
         }
     }
 
     func copy(_ text: String) {
-        Task {
-            _ = await copyAndPaste(
-                text,
-                sessionID: nil,
-                targetApplication: pasteTargetApplication
-            )
+        if clipboard.copy(text) {
+            statusMessage = "Copied to clipboard."
+            onStateChanged?()
         }
     }
 
@@ -171,16 +202,20 @@ final class TypistController: ObservableObject {
         lastSnippet = Snippet(id: sessionID, text: text)
         setState(.idle, message: "Ready")
 
-        if settingsStore.settings.autoCopy {
-            _ = await copyAndPaste(
+        let pasteStatus: PasteStatus
+        if settingsStore.settings.autoPaste {
+            pasteStatus = await copyAndPaste(
                 text,
                 sessionID: sessionID,
                 targetApplication: pasteTargetApplication
             )
         } else {
+            pasteStatus = .notRequested
             try? sessionStore.updatePasteStatus(id: sessionID, status: .notRequested)
         }
-        if settingsStore.settings.showSnippetPopup {
+
+        // Only show the snippet popup if the text was NOT successfully pasted
+        if settingsStore.settings.showSnippetPopup && pasteStatus != .pasted {
             WindowCoordinator.shared.showSnippet(controller: self)
         }
         WindowCoordinator.shared.closeRecorder()
@@ -200,41 +235,33 @@ final class TypistController: ObservableObject {
             return .failed
         }
 
-        guard clipboard.copy(trimmed) else {
-            let error = TypistError.clipboardCopyFailed
-            if let sessionID {
-                try? sessionStore.updatePasteStatus(
-                    id: sessionID,
-                    status: .failed,
-                    errorMessage: error.localizedDescription
-                )
-            }
-            showError(error)
-            return .failed
-        }
-
-        if var snippet = lastSnippet {
-            snippet.text = trimmed
-            lastSnippet = snippet
-        }
-
-        if await pasteService.pasteClipboardIntoActiveApp(targetApplication) {
-            statusMessage = "Pasted into the active text field."
+        // Try to paste directly (using clipboard backup & restore under the hood)
+        if await pasteService.pasteTextDirectly(trimmed, targetApplication: targetApplication) {
+            statusMessage = "Pasted directly into the active field."
             if let sessionID {
                 try? sessionStore.updatePasteStatus(id: sessionID, status: .pasted)
+            }
+            if var snippet = lastSnippet {
+                snippet.text = trimmed
+                lastSnippet = snippet
             }
             onStateChanged?()
             return .pasted
         }
 
-        let message = "Auto-paste was unavailable; transcript remains on the clipboard."
-        statusMessage = message
+        // If direct paste failed, do NOT copy to clipboard automatically.
+        // Simply return clipboardOnly so the snippet popup with the Copy button shows up.
+        statusMessage = "Direct paste unavailable; snippet available to copy."
         if let sessionID {
             try? sessionStore.updatePasteStatus(
                 id: sessionID,
                 status: .clipboardOnly,
-                errorMessage: message
+                errorMessage: "Direct paste unavailable."
             )
+        }
+        if var snippet = lastSnippet {
+            snippet.text = trimmed
+            lastSnippet = snippet
         }
         onStateChanged?()
         return .clipboardOnly
@@ -261,6 +288,38 @@ final class TypistController: ObservableObject {
         onStateChanged?()
     }
 
+    private func installShortcutMonitor(promptForAccessibility: Bool) throws {
+        let monitor = GlobalShortcutMonitor { [weak self] in
+            Task { @MainActor in self?.toggleRecording() }
+        }
+        try monitor.register(promptForAccessibility: promptForAccessibility)
+        shortcutMonitor = monitor
+        shortcutRetryTimer?.invalidate()
+        shortcutRetryTimer = nil
+
+        if case .error = state {
+            setState(.idle, message: "Ready")
+            WindowCoordinator.shared.showRecorder(controller: self)
+        }
+    }
+
+    private func scheduleShortcutRetry() {
+        guard shortcutRetryTimer == nil else { return }
+
+        shortcutRetryTimer = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.shortcutMonitor == nil else { return }
+                guard GlobalShortcutMonitor.accessibilityIsTrusted() else { return }
+
+                do {
+                    try self.installShortcutMonitor(promptForAccessibility: false)
+                } catch {
+                    self.setState(.error(error.localizedDescription), message: error.localizedDescription)
+                }
+            }
+        }
+    }
+
     private func startMetering() {
         meteringTimer?.invalidate()
         audioLevel = 0
@@ -284,5 +343,9 @@ final class TypistController: ObservableObject {
             return
         }
         pasteTargetApplication = application
+    }
+
+    private func cleanedTranscript(for rawTranscript: String) throws -> String {
+        return try cleanupService.clean(rawTranscript)
     }
 }

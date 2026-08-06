@@ -19,7 +19,7 @@
     <key>LSMinimumSystemVersion</key>
     <string>13.3</string>
     <key>LSUIElement</key>
-    <false/>
+    <true/>
     <key>NSMicrophoneUsageDescription</key>
     <string>Typist records your voice only to transcribe it into text.</string>
 </dict>
