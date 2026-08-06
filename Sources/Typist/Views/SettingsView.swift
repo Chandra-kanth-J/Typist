@@ -7,16 +7,16 @@ struct SettingsView: View {
         Form {
             Toggle("Auto-copy transcript", isOn: binding(\.autoCopy))
             Toggle("Show snippet popup", isOn: binding(\.showSnippetPopup))
-            Toggle("Save history", isOn: binding(\.saveHistory))
 
-            Picker("Transcription engine", selection: .constant("Apple Speech")) {
-                Text("Apple Speech").tag("Apple Speech")
-                Text("Local Whisper Coming Soon").tag("Local Whisper Coming Soon")
+            Picker("Transcription engine", selection: .constant("Whisper")) {
+                Text("Local Whisper").tag("Whisper")
             }
             .disabled(true)
 
+            LabeledContent("Model", value: "ggml-base.en")
+
             Button("Clear History") {
-                controller.historyStore.clear()
+                controller.clearHistory()
             }
         }
         .padding(20)

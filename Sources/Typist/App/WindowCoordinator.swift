@@ -9,16 +9,9 @@ final class WindowCoordinator {
     private var snippetWindow: NSWindow?
     private var historyWindow: NSWindow?
     private var settingsWindow: NSWindow?
-    private var settingsStore: SettingsStore?
-    private var historyStore: SnippetHistoryStore?
     private var snippetCloseTask: Task<Void, Never>?
 
     private init() {}
-
-    func configure(settingsStore: SettingsStore, historyStore: SnippetHistoryStore) {
-        self.settingsStore = settingsStore
-        self.historyStore = historyStore
-    }
 
     func showRecorder(controller: TypistController) {
         let view = RecorderView(controller: controller)
@@ -52,7 +45,7 @@ final class WindowCoordinator {
 
     func showHistory(controller: TypistController) {
         let view = HistoryView(controller: controller)
-        historyWindow = showDocument(window: historyWindow, title: "History", size: NSSize(width: 560, height: 440), view: view)
+        historyWindow = showDocument(window: historyWindow, title: "History", size: NSSize(width: 680, height: 520), view: view)
     }
 
     func showSettings(controller: TypistController) {

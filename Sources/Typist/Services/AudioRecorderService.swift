@@ -24,15 +24,14 @@ final class AudioRecorderService: NSObject, AVAudioRecorderDelegate {
         }
     }
 
-    func startRecording() throws -> URL {
-        let url = FileManager.default.temporaryDirectory
-            .appendingPathComponent("voice-snippet-\(UUID().uuidString).m4a")
-
+    func startRecording(at url: URL) throws {
         let settings: [String: Any] = [
-            AVFormatIDKey: Int(kAudioFormatMPEG4AAC),
-            AVSampleRateKey: 44_100,
+            AVFormatIDKey: Int(kAudioFormatLinearPCM),
+            AVSampleRateKey: 16_000,
             AVNumberOfChannelsKey: 1,
-            AVEncoderAudioQualityKey: AVAudioQuality.high.rawValue
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsFloatKey: false
         ]
 
         let recorder = try AVAudioRecorder(url: url, settings: settings)
@@ -42,17 +41,17 @@ final class AudioRecorderService: NSObject, AVAudioRecorderDelegate {
             throw TypistError.emptyRecording
         }
         self.recorder = recorder
-        return url
     }
 
-    func stopRecording() throws -> URL {
+    func stopRecording() throws -> (url: URL, durationSeconds: Double) {
         guard let recorder else { throw TypistError.emptyRecording }
         let url = recorder.url
+        let duration = recorder.currentTime
         recorder.stop()
         self.recorder = nil
 
         let values = try url.resourceValues(forKeys: [.fileSizeKey])
         guard (values.fileSize ?? 0) > 0 else { throw TypistError.emptyRecording }
-        return url
+        return (url, duration)
     }
 }

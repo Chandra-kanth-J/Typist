@@ -22,5 +22,4 @@ enum RecorderState: Equatable {
 struct AppSettings: Codable, Equatable {
     var autoCopy: Bool = true
     var showSnippetPopup: Bool = true
-    var saveHistory: Bool = true
 }
